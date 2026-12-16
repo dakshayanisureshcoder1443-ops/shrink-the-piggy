@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shrink the Piggy — Pixel Meadow Projector Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      image-rendering: pixelated;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #16142c;
+      font-family: 'VT323', monospace;
+      color: #fff8eb;
+    }
+
+    .font-pixel {
+      font-family: 'Press Start 2P', monospace;
+    }
+
+    .font-pixel-body {
+      font-family: 'VT323', monospace;
+    }
+
+    /* Crisp Pixel Art Box & Button Styling */
+    .pixel-box {
+      background-color: rgba(24, 20, 46, 0.88);
+      border: 4px solid #fff8eb;
+      box-shadow:
+        inset -4px -4px 0px rgba(0, 0, 0, 0.45),
+        inset 4px 4px 0px rgba(255, 255, 255, 0.14),
+        0 6px 0px rgba(10, 8, 24, 0.85);
+    }
+
+    .pixel-btn {
+      background-color: #393168;
+      border: 3px solid #fff8eb;
+      box-shadow:
+        inset -3px -3px 0px #211c42,
+        inset 3px 3px 0px #594e96,
+        0 4px 0px #0f0c24;
+      transition: transform 0.06s steps(2), background-color 0.1s;
+      cursor: pointer;
+    }
+    .pixel-btn:hover {
+      background-color: #493f82;
+    }
+    .pixel-btn:active {
+      transform: translateY(3px);
+      box-shadow:
+        inset -2px -2px 0px #211c42,
+        inset 2px 2px 0px #594e96,
+        0 1px 0px #0f0c24;
+    }
+
+    .pixel-btn-pink {
+      background-color: #ff5c8a;
+      border: 3px solid #fff8eb;
+      box-shadow:
+        inset -4px -4px 0px #b52b54,
+        inset 4px 4px 0px #ff9ebb,
+        0 5px 0px #591127;
+      color: #ffffff;
+    }
+    .pixel-btn-pink:hover {
+      background-color: #ff7098;
+    }
+    .pixel-btn-pink:active {
+      transform: translateY(4px);
+      box-shadow:
+        inset -2px -2px 0px #b52b54,
+        0 1px 0px #591127;
+    }
+
+    .pixel-btn-active {
+      background-color: #38b764;
+      border-color: #fff8eb;
+      box-shadow:
+        inset -3px -3px 0px #1e7a44,
+        inset 3px 3px 0px #73e896,
+        0 4px 0px #0e3d22;
+      color: #ffffff;
+    }
+
+    /* High-contrast neon corner markers for webcam projection boundary detection */
+    .corner-marker {
+      position: fixed;
+      width: 48px;
+      height: 48px;
+      background-color: #00ff00;
+      border: 4px solid #ffffff;
+      box-shadow: 0 0 18px rgba(0, 255, 0, 0.9);
+      z-index: 40;
+      pointer-events: none;
+      transition: opacity 0.2s steps(3);
+    }
+
+    .corner-tl { top: 8px; left: 8px; }
+    .corner-tr { top: 8px; right: 8px; }
+    .corner-bl { bottom: 8px; left: 8px; }
+    .corner-br { bottom: 8px; right: 8px; }
+
+    /* Stepped pixel screen shake */
+    @keyframes pixelShake {
+      0%, 100% { transform: translate(0px, 0px); }
+      25% { transform: translate(-8px, 6px); }
+      50% { transform: translate(8px, -6px); }
+      75% { transform: translate(-4px, -4px); }
+    }
+    .shake {
+      animation: pixelShake 0.2s steps(4);
+    }
+
+    /* Stepped pixel pop-in */
+    @keyframes pixelPop {
+      0% { transform: scale(0.4); opacity: 0; }
+      60% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: pixelPop 0.35s steps(6) forwards;
+    }
+
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: #18142e; }
+    ::-webkit-scrollbar-thumb { background: #594e96; border: 2px solid #fff8eb; }
+  </style>
+</head>
+<body class="w-screen h-screen relative overflow-hidden">
+
+  <!-- 4 Neon Green Projector Corner Markers for Auto-Scale & Bounds Detection -->
+  <div id="marker-tl" class="corner-marker corner-tl" title="Projector Calibration Corner"></div>
+  <div id="marker-tr" class="corner-marker corner-tr" title="Projector Calibration Corner"></div>
+  <div id="marker-bl" class="corner-marker corner-bl" title="Projector Calibration Corner"></div>
+  <div id="marker-br" class="corner-marker corner-br" title="Projector Calibration Corner"></div>
+
+  <!-- Main Pixel-Art Meadow & Piggy Canvas -->
+  <canvas id="gameCanvas" class="block w-full h-full"></canvas>
+
+  <!-- Top Pixel HUD Bar (Positioned cleanly inside the 4 green corner markers) -->
+  <header class="fixed top-3 left-16 right-16 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Title & Level Badge -->
+    <div class="pixel-box px-3 py-2 flex flex-wrap items-center gap-3 pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <span class="text-xl">🐷</span>
+        <h1 class="font-pixel text-[11px] sm:text-sm text-pink-300 tracking-tight drop-shadow-[0_2px_0_#4c0519]">
+          SHRINK THE PIGGY
+        </h1>
+      </div>
+      <div class="h-5 w-[2px] bg-amber-100/30 hidden sm:block"></div>
+      <div class="flex items-center gap-2">
+        <span id="levelBadge" class="font-pixel text-[9px] sm:text-[11px] px-2.5 py-1 bg-amber-500/25 text-amber-200 border-2 border-amber-300">
+          MEDIUM • 7 HITS
+        </span>
+        <span id="scaleReadout" class="hidden lg:inline-block text-lg text-emerald-200">
+          [MANUAL]
+        </span>
+      </div>
+    </div>
+
+    <!-- Top Right Action Buttons -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="btnStartCam" class="pixel-btn px-3 py-2 text-base sm:text-lg font-bold flex items-center gap-1.5 text-emerald-300">
+        <span>📷</span> <span id="camBtnText">ENABLE CAM</span>
+      </button>
+      <button id="btnChallenges" class="pixel-btn px-3 py-2 text-base sm:text-lg font-bold flex items-center gap-1.5 text-amber-200">
+        <span>🏆</span> <span class="hidden sm:inline">CHALLENGES</span>
+      </button>
+      <button id="btnSound" class="pixel-btn px-2.5 py-2 text-base sm:text-lg font-bold" title="Toggle 8-Bit Sound">
+        🔊
+      </button>
+      <button id="btnFullscreen" class="pixel-btn px-2.5 py-2 text-base sm:text-lg font-bold" title="Fullscreen for Projector">
+        ⛶
+      </button>
+    </div>
+  </header>
+
+  <!-- Picture-in-Picture Kinect Vision HUD (Bottom-Right inside markers) -->
+  <aside id="camPanel" class="pixel-box fixed bottom-16 right-4 sm:right-16 z-30 w-56 sm:w-64 p-3 transition-all duration-150">
+    <div class="flex items-center justify-between mb-2">
+      <div class="flex items-center gap-2">
+        <span id="camStatusDot" class="w-3 h-3 bg-slate-500 border border-white inline-block"></span>
+        <span class="font-pixel text-[9px] text-amber-200">KINECT VISION</span>
+      </div>
+      <button id="btnTogglePiP" class="text-sm text-amber-100 hover:text-pink-300 px-1.5 bg-slate-900 border border-amber-100/40">
+        HIDE
+      </button>
+    </div>
+
+    <!-- Processed Webcam Debug View -->
+    <div class="relative w-full aspect-[4/3] bg-slate-950 border-2 border-amber-100 mb-2 overflow-hidden">
+      <video id="webcamVideo" autoplay playsinline muted class="hidden"></video>
+      <canvas id="visionCanvas" width="160" height="120" class="w-full h-full object-cover"></canvas>
+      <div id="camPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-center p-2 text-base leading-tight text-amber-100/80">
+        <span class="text-2xl mb-1">🎥</span>
+        <span>Click <b>ENABLE CAM</b> to track punches & wall size</span>
+      </div>
+    </div>
+
+    <!-- Auto-Distance Toggle & Sensitivity -->
+    <div class="space-y-2 text-base">
+      <div class="flex items-center justify-between bg-slate-900/90 border border-amber-100/30 px-2 py-1">
+        <span class="text-amber-100">AUTO DISTANCE</span>
+        <button id="btnAutoScale" class="px-2 py-0.5 font-pixel text-[9px] bg-slate-700 text-slate-300 border border-white">
+          OFF
+        </button>
+      </div>
+
+      <div>
+        <div class="flex justify-between text-sm text-amber-200">
+          <span>PUNCH SENSITIVITY</span>
+          <span id="sensVal">65%</span>
+        </div>
+        <input id="sensSlider" type="range" min="15" max="95" value="65" class="w-full accent-pink-400 h-2 bg-slate-800 cursor-pointer" />
+      </div>
+
+      <button id="btnCalibrateNow" class="w-full py-1 bg-emerald-700/70 hover:bg-emerald-600 border-2 border-emerald-300 text-emerald-100 font-bold text-base">
+        🎯 LOCK WALL SIZE
+      </button>
+    </div>
+  </aside>
+
+  <!-- Floating Restore Button when PiP is hidden -->
+  <button id="btnShowPiP" class="hidden pixel-btn fixed bottom-16 right-16 z-30 px-3 py-1.5 text-base font-bold text-amber-200">
+    📷 SHOW CAM HUD
+  </button>
+
+  <!-- Bottom Control Bar: Projector Distance Presets & Reset (Outside Piggy Center Zone) -->
+  <footer class="fixed bottom-3 left-16 right-16 z-30 flex flex-wrap items-center justify-center gap-2 pointer-events-none">
+    <div class="pixel-box p-1.5 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <span class="text-base text-amber-200 px-1.5 hidden md:inline">
+        PROJECTOR DIST:
+      </span>
+      <button data-level="EASY" class="level-btn pixel-btn px-2.5 py-1 text-base sm:text-lg font-bold">
+        [1] CLOSE (EASY)
+      </button>
+      <button data-level="MEDIUM" class="level-btn pixel-btn pixel-btn-active px-2.5 py-1 text-base sm:text-lg font-bold">
+        [2] MID (MED)
+      </button>
+      <button data-level="HARD" class="level-btn pixel-btn px-2.5 py-1 text-base sm:text-lg font-bold">
+        [3] FAR (HARD)
+      </button>
+      <div class="h-5 w-[2px] bg-amber-100/30 mx-0.5"></div>
+      <button id="btnReset" class="pixel-btn px-2.5 py-1 text-base sm:text-lg font-bold text-sky-300">
+        ↻ RESET
+      </button>
+      <button id="btnToggleMarkers" class="pixel-btn px-2 py-1 text-base font-bold text-emerald-300" title="Toggle Green Corner Squares">
+        🟩 CORNERS
+      </button>
+    </div>
+  </footer>
+
+  <!-- Retro Pixel Challenge Card Overlay (Shown when Piggy bursts!) -->
+  <div id="challengeOverlay" class="hidden fixed inset-0 z-40 flex items-center justify-center p-6 bg-indigo-950/75">
+    <div id="challengeCard" class="pixel-box max-w-2xl w-full p-6 sm:p-10 text-center border-4 border-amber-300 bg-[#1e183b]">
+      <div class="inline-block px-3 py-1.5 bg-amber-400/20 border-2 border-amber-300 text-amber-200 font-pixel text-[10px] sm:text-xs mb-4">
+        💥 PIGGY POPPED! YOUR QUEST:
+      </div>
+      <h2 id="challengeText" class="font-pixel text-lg sm:text-2xl md:text-3xl text-white leading-relaxed my-6 drop-shadow-[0_4px_0_#3b0764]">
+        Do 10 Jumping Jacks!
+      </h2>
+      <p class="text-amber-100/90 text-xl sm:text-2xl mb-7">
+        Complete the challenge in front of the meadow, then summon a new Piggy!
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-4">
+        <button id="btnNextRound" class="pixel-btn-pink font-pixel text-xs sm:text-sm px-6 py-4">
+          🐷 PLAY AGAIN!
+        </button>
+        <button id="btnRerollChallenge" class="pixel-btn font-pixel text-xs sm:text-sm px-5 py-4 text-amber-200">
+          🎲 NEW QUEST
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Customize Challenges Pixel Modal -->
+  <div id="challengesModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
+    <div class="pixel-box max-w-lg w-full p-5 bg-[#1a1536]">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-pixel text-xs sm:text-sm text-amber-300 flex items-center gap-2">
+          <span>🏆</span> EDIT CHALLENGES
+        </h3>
+        <button id="btnCloseModal" class="pixel-btn px-2.5 py-0.5 text-lg font-bold text-rose-300">
+          ✕
+        </button>
+      </div>
+
+      <p class="text-lg text-amber-100/85 mb-3 leading-snug">
+        Add your own party dares, fitness moves, or silly challenges. Saved automatically!
+      </p>
+
+      <!-- Add New Challenge Form -->
+      <div class="flex gap-2 mb-3">
+        <input id="newChallengeInput" type="text" maxlength="90" placeholder="e.g., Do 15 push-ups or dance!"
+          class="flex-1 bg-slate-950 border-2 border-amber-100 focus:border-pink-400 outline-none px-3 py-1.5 text-lg text-white placeholder-slate-500" />
+        <button id="btnAddChallenge" class="pixel-btn-pink px-4 py-1.5 font-pixel text-[10px]">
+          + ADD
+        </button>
+      </div>
+
+      <!-- List of Challenges -->
+      <ul id="challengeList" class="max-h-56 overflow-y-auto space-y-2 pr-1 mb-4">
+        <!-- Populated via JS -->
+      </ul>
+
+      <div class="flex items-center justify-between pt-3 border-t-2 border-amber-100/20">
+        <button id="btnRestoreDefaults" class="text-base text-amber-200/80 hover:text-amber-300 underline">
+          Restore Defaults
+        </button>
+        <button id="btnDoneModal" class="pixel-btn px-5 py-1.5 font-pixel text-[10px] text-white">
+          DONE
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pixel Toast Notification Banner -->
+  <div id="toastBanner" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toastText" class="pixel-box px-4 py-2 text-lg sm:text-xl text-amber-200 border-pink-400">
+      Notification
+    </div>
+  </div>
+
+  <script>
+    /**
+     * SHRINK THE PIGGY — Dreamy Pixel-Art Meadow Edition
+     * Complete single-file retro pixel game with:
+     * 1. Hand-crafted pixel-grid sprite renderer for an adorable seated Piggy (idle bounce, blink, hit flash, dizzy eyes, nervous sweat)
+     * 2. Dreamy twilight/pastel grassy meadow canvas (twinkling stars, drifting pixel clouds, distant hills, pixel pine trees, swaying grass blades, flowers & floating fireflies)
+     * 3. Neon green corner calibration squares + Laptop Webcam Kinect Vision (auto-distance wall coverage + motion punch detection)
+     * 4. 8-Bit Chiptune Web Audio Synthesizer (pitch-rising oinks, retro punch thud, victory arpeggio)
+     */
+
+    // ==========================================
+    // 1. STATE & CONFIGURATION
+    // ==========================================
+    const DEFAULT_CHALLENGES = [
+      "Do 10 Jumping Jacks!",
+      "Hold a plank for 15 seconds!",
+      "Balance on one foot for 10 seconds!",
+      "Do 5 fast squats!",
+      "Strike a superhero pose for 10 seconds!",
+      "Do your best farm animal impression!",
+      "Spin around 3 times and touch your toes!",
+      "Shadow-box as fast as you can for 10 seconds!"
+    ];
+
+    const LEVELS = {
+      EASY: { name: "EASY", hits: 3, scaleFactor: 0.28, badgeClass: "bg-emerald-500/25 text-emerald-200 border-emerald-300" },
+      MEDIUM: { name: "MEDIUM", hits: 7, scaleFactor: 0.44, badgeClass: "bg-amber-500/25 text-amber-200 border-amber-300" },
+      HARD: { name: "HARD", hits: 12, scaleFactor: 0.62, badgeClass: "bg-rose-500/25 text-rose-200 border-rose-300" }
+    };
+
+    let state = {
+      level: "MEDIUM",
+      autoScale: false,
+      soundEnabled: true,
+      markersVisible: true,
+      maxHits: 7,
+      hitsRemaining: 7,
+      baseSize: 240,
+      currentSize: 240,
+      targetSize: 240,
+      squish: 0,
+      shockTimer: 0,
+      blinkTimer: 110,
+      isBlinking: false,
+      popped: false,
+      hitCooldown: 0,
+      particles: [],
+      floatingTexts: [],
+      // Dreamy meadow ambient entities
+      stars: [],
+      clouds: [],
+      fireflies: [],
+      flowers: [],
+      grassTufts: [],
+      challenges: loadChallenges(),
+      currentChallenge: "",
+      // Webcam & Computer Vision state
+      camActive: false,
+      sensitivity: 65,
+      detectedCoverage: 0,
+      detectedBounds: null
+    };
+
+    // ==========================================
+    // 2. CANVAS & PIXEL SPRITE DEFINITION
+    // ==========================================
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const video = document.getElementById("webcamVideo");
+    const visionCanvas = document.getElementById("visionCanvas");
+    const vCtx = visionCanvas.getContext("2d", { willReadFrequently: true });
+    let prevGrayFrame = new Uint8Array(160 * 120);
+
+    // 24x24 Pixel-Art Seated Cute Piggy Sprite Grid
+    // Legend:
+    // . = transparent
+    // O = dark plum outline (#3a1738)
+    // P = main soft bubblegum pink (#ff9ebb)
+    // L = bright highlight pink (#ffd1e0)
+    // S = warm shadow pink (#e06c92)
+    // E = inner ear / snout (#ff5c8a)
+    // N = dark nostril (#691b3b)
+    // W = eye white (#ffffff)
+    // K = eye pupil (#1e1433)
+    // C = rosy blush cheek (#ff477e)
+    // H = cute little hoof (#8c3b58)
+    const PIGGY_SPRITE_NORMAL = [
+      "........................",
+      "....OOOO........OOOO....",
+      "...OEEEEO......OEEEEO...",
+      "...OEPPEO.OOOO.OEPPEO...",
+      "...OEPPPOOPPPPOOPPPPO...",
+      "....OOPPPLLLLLLPPPPOO...",
+      "....OPPLLLLLLLLLLPPPO...",
+      "...OPPLLLLLLLLLLLLPPPO..",
+      "...OPPLLWKLLLLKWLLPPPO..",
+      "..OPPLLLKKLLLLKKLLLPPPO.",
+      "..OPPLLCCEEEEEECCLLPPPO.",
+      "..OPPLLCCENEEENCCLLPPPO.",
+      "..OPPPPPEEEEEEEEPPPPPPO.",
+      "...OPPPPPPEEEEPPPPPPPO..",
+      "....OOOPPPPPPPPPPPPOO...",
+      "...OSSSSPPPPPPPPPPSSSSO.",
+      "..OSSSSPPPPPPPPPPPPSSSSO",
+      "..OSSSSPPPPPPPPPPPPSSSSO",
+      "..OSSSSPPPHHOOHHPPPPPPPO",
+      "...OSSSSPPHHOOHHPPPPPPO.",
+      "....OOOOPPHHOOHHPPPOOO..",
+      ".....OHHO.OOOOOO.OHHO...",
+      ".....OOOO........OOOO...",
+      "........................"
+    ];
+
+    // Shocked / Punched Piggy Sprite (> < dizzy eyes & open O mouth!)
+    const PIGGY_SPRITE_HIT = [
+      "........................",
+      "....OOOO........OOOO....",
+      "...OEEEEO......OEEEEO...",
+      "...OEPPEO.OOOO.OEPPEO...",
+      "...OEPPPOOPPPPOOPPPPO...",
+      "....OOPPPLLLLLLPPPPOO...",
+      "....OPPLLLLLLLLLLPPPO...",
+      "...OPPLLKKLLLLKKLLPPPO..",
+      "...OPPLLLKKLLKKLLLPPPO..",
+      "..OPPLLKKLLEELLKKLLPPPO.",
+      "..OPPLLCCENEEENCCLLPPPO.",
+      "..OPPPPPEEEEEEEEPPPPPPO.",
+      "...OPPPPPPOOOOOPPPPPPO..",
+      "...OPPPPPPOEEOOPPPPPPO..",
+      "....OOOPPPPOOOOPPPPOO...",
+      "...OSSSSPPPPPPPPPPSSSSO.",
+      "..OSSSSPPPPPPPPPPPPSSSSO",
+      "..OSSSSPPPPPPPPPPPPSSSSO",
+      "..OSSSSPPPHHOOHHPPPPPPPO",
+      "...OSSSSPPHHOOHHPPPPPPO.",
+      "....OOOOPPHHOOHHPPPOOO..",
+      ".....OHHO.OOOOOO.OHHO...",
+      ".....OOOO........OOOO...",
+      "........................"
+    ];
+
+    const PALETTE = {
+      O: "#3a1738",
+      P: "#ff9ebb",
+      L: "#ffd6e4",
+      S: "#df688f",
+      E: "#ff5c8a",
+      N: "#591330",
+      W: "#ffffff",
+      K: "#1b1230",
+      C: "#ff3b73",
+      H: "#80314e"
+    };
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      ctx.imageSmoothingEnabled = false;
+      initMeadowScenery();
+      recalculatePiggyDimensions(false);
+    }
+    window.addEventListener("resize", resizeCanvas);
+
+    // ==========================================
+    // 3. DREAMY PIXEL MEADOW GENERATOR
+    // ==========================================
+    function initMeadowScenery() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const horizonY = Math.floor(h * 0.62);
+
+      // Twinkling pixel stars in upper twilight sky
+      state.stars = [];
+      const starCount = Math.floor((w * horizonY) / 16000);
+      for (let i = 0; i < starCount; i++) {
+        state.stars.push({
+          x: Math.floor(Math.random() * w),
+          y: Math.floor(Math.random() * (horizonY * 0.72)),
+          size: Math.random() > 0.7 ? 4 : 3,
+          phase: Math.random() * Math.PI * 2,
+          color: Math.random() > 0.3 ? "#fff8d6" : "#ffd6f6"
+        });
+      }
+
+      // Soft pastel pixel clouds
+      state.clouds = [];
+      for (let i = 0; i < 5; i++) {
+        state.clouds.push({
+          x: Math.random() * w,
+          y: Math.floor(h * (0.1 + Math.random() * 0.32)),
+          speed: 0.12 + Math.random() * 0.18,
+          scale: Math.random() > 0.5 ? 5 : 4
+        });
+      }
+
+      // Dreamy glowing pixel fireflies / dandelion pollen
+      state.fireflies = [];
+      for (let i = 0; i < 28; i++) {
+        state.fireflies.push({
+          x: Math.random() * w,
+          y: horizonY - 40 + Math.random() * (h - horizonY + 30),
+          vx: (Math.random() - 0.5) * 0.45,
+          vy: -0.15 - Math.random() * 0.3,
+          phase: Math.random() * Math.PI * 2,
+          size: Math.random() > 0.5 ? 4 : 3
+        });
+      }
+
+      // Cute pixel meadow flowers scattered in grass
+      state.flowers = [];
+      const flowerColors = ["#fff8eb", "#fde047", "#f472b6", "#7dd3fc", "#e879f9"];
+      const flowerCount = Math.floor(w / 42);
+      for (let i = 0; i < flowerCount; i++) {
+        state.flowers.push({
+          x: Math.floor(Math.random() * w),
+          y: Math.floor(horizonY + 18 + Math.random() * (h - horizonY - 28)),
+          petalColor: flowerColors[Math.floor(Math.random() * flowerColors.length)],
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      // Pixel grass blades across meadow
+      state.grassTufts = [];
+      const grassCount = Math.floor(w / 26);
+      for (let i = 0; i < grassCount; i++) {
+        state.grassTufts.push({
+          x: Math.floor(Math.random() * w),
+          y: Math.floor(horizonY + 10 + Math.random() * (h - horizonY - 16)),
+          height: 8 + Math.floor(Math.random() * 8),
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function drawDreamyMeadow(time) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const horizonY = Math.floor(h * 0.62);
+
+      // 1. Stepped Pixel Sunset/Twilight Dreamy Sky Bands
+      const skyBands = [
+        "#1b1738", // Deep dreamy indigo top
+        "#292152", // Twilight violet
+        "#3d2e6e", // Soft lavender dusk
+        "#5b3e82", // Pastel plum
+        "#8c5389", // Dreamy rose-mauve
+        "#c97a8e", // Warm peach-pink horizon
+        "#f4a993"  // Golden pastel glow
+      ];
+      const bandHeight = Math.ceil(horizonY / skyBands.length);
+      skyBands.forEach((col, i) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(0, i * bandHeight, w, bandHeight + 1);
+      });
+
+      // 2. Twinkling Pixel Stars
+      state.stars.forEach(s => {
+        const twinkle = Math.sin(time * 0.004 + s.phase);
+        if (twinkle > -0.3) {
+          ctx.fillStyle = s.color;
+          const sz = twinkle > 0.6 ? s.size + 2 : s.size;
+          ctx.fillRect(s.x, s.y, sz, sz);
+        }
+      });
+
+      // 3. Pixel Crescent Moon in top-left sky
+      drawPixelMoon(Math.floor(w * 0.16), Math.floor(horizonY * 0.28), 5);
+
+      // 4. Drifting Pastel Pixel Clouds
+      state.clouds.forEach(c => {
+        c.x += c.speed;
+        if (c.x > w + 120) c.x = -120;
+        drawPixelCloud(Math.floor(c.x), c.y, c.scale);
+      });
+
+      // 5. Distant Layered Pixel Hills
+      drawPixelHills(w, horizonY);
+
+      // 6. Main Grassy Meadow Ground (Stepped pixel turf layers)
+      const grassBands = [
+        { y: horizonY, color: "#5ec962" },
+        { y: horizonY + Math.floor((h - horizonY) * 0.22), color: "#48b058" },
+        { y: horizonY + Math.floor((h - horizonY) * 0.52), color: "#36964f" },
+        { y: horizonY + Math.floor((h - horizonY) * 0.80), color: "#287a46" }
+      ];
+      grassBands.forEach((band, idx) => {
+        const nextY = idx < grassBands.length - 1 ? grassBands[idx + 1].y : h;
+        ctx.fillStyle = band.color;
+        ctx.fillRect(0, band.y, w, nextY - band.y + 1);
+      });
+
+      // Pixel checker dithering strips between grass bands for authentic retro texture
+      ctx.fillStyle = "#5ec962";
+      for (let x = 0; x < w; x += 16) {
+        ctx.fillRect(x, grassBands[1].y, 8, 4);
+      }
+      ctx.fillStyle = "#48b058";
+      for (let x = 8; x < w; x += 16) {
+        ctx.fillRect(x, grassBands[2].y, 8, 4);
+      }
+
+      // 7. Distant Cute Pixel Trees along the Horizon
+      const treePositions = [0.08, 0.22, 0.78, 0.91];
+      treePositions.forEach((rx, idx) => {
+        drawPixelTree(Math.floor(w * rx), horizonY + 6, idx % 2 === 0 ? 5 : 4);
+      });
+
+      // 8. Swaying Pixel Grass Blades
+      state.grassTufts.forEach(g => {
+        const sway = Math.round(Math.sin(time * 0.003 + g.phase) * 3);
+        ctx.fillStyle = "#23693d";
+        ctx.fillRect(g.x, g.y - 4, 3, 4);
+        ctx.fillStyle = "#8ce874";
+        ctx.fillRect(g.x + sway, g.y - g.height, 3, g.height - 3);
+        ctx.fillRect(g.x + 4 + sway, g.y - g.height + 3, 3, g.height - 6);
+      });
+
+      // 9. Tiny Pixel Flowers
+      state.flowers.forEach(f => {
+        const sway = Math.round(Math.sin(time * 0.0025 + f.phase) * 2);
+        // Stem
+        ctx.fillStyle = "#23693d";
+        ctx.fillRect(f.x + 2, f.y, 3, 6);
+        // Petals
+        ctx.fillStyle = f.petalColor;
+        ctx.fillRect(f.x + sway, f.y - 3, 3, 3);
+        ctx.fillRect(f.x + 4 + sway, f.y - 3, 3, 3);
+        ctx.fillRect(f.x + 2 + sway, f.y - 5, 3, 3);
+        ctx.fillRect(f.x + 2 + sway, f.y - 1, 3, 3);
+        // Center
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillRect(f.x + 2 + sway, f.y - 3, 3, 3);
+      });
+    }
+
+    function drawPixelMoon(x, y, px) {
+      const moonMap = [
+        "..OOOO..",
+        ".OYYYYO.",
+        "OYYYOO..",
+        "OYYO....",
+        "OYYO....",
+        "OYYYOO..",
+        ".OYYYYO.",
+        "..OOOO.."
+      ];
+      for (let r = 0; r < moonMap.length; r++) {
+        for (let c = 0; c < moonMap[r].length; c++) {
+          const ch = moonMap[r][c];
+          if (ch === "O") {
+            ctx.fillStyle = "#fef08a";
+            ctx.fillRect(x + c * px, y + r * px, px, px);
+          } else if (ch === "Y") {
+            ctx.fillStyle = "#fffbeb";
+            ctx.fillRect(x + c * px, y + r * px, px, px);
+          }
+        }
+      }
+    }
+
+    function drawPixelCloud(x, y, px) {
+      const cloudMap = [
+        "....OOOOOO......",
+        "..OOWWWWWWOO....",
+        ".OWWWWWWWWWWOO..",
+        "OWWWWWWWWWWWWWOO",
+        "OPPPPPPPPPPPPPPO",
+        ".OOOOOOOOOOOOOO."
+      ];
+      for (let r = 0; r < cloudMap.length; r++) {
+        for (let c = 0; c < cloudMap[r].length; c++) {
+          const ch = cloudMap[r][c];
+          if (ch === "W") {
+            ctx.fillStyle = "rgba(255, 245, 250, 0.85)";
+            ctx.fillRect(x + c * px, y + r * px, px, px);
+          } else if (ch === "P") {
+            ctx.fillStyle = "rgba(244, 182, 210, 0.85)";
+            ctx.fillRect(x + c * px, y + r * px, px, px);
+          }
+        }
+      }
+    }
+
+    function drawPixelHills(w, horizonY) {
+      const step = 12;
+      // Back lavender-blue hills
+      ctx.fillStyle = "#484a77";
+      for (let x = 0; x < w; x += step) {
+        const hillH = Math.floor((Math.sin(x * 0.005) + 1.2) * 32);
+        ctx.fillRect(x, horizonY - hillH, step, hillH + 4);
+      }
+      // Front teal-green hills
+      ctx.fillStyle = "#3a7d5c";
+      for (let x = 0; x < w; x += step) {
+        const hillH = Math.floor((Math.cos(x * 0.007 + 1.4) + 1.1) * 20);
+        ctx.fillRect(x, horizonY - hillH, step, hillH + 4);
+      }
+    }
+
+    function drawPixelTree(x, baseY, px) {
+      const treeMap = [
+        "....GG....",
+        "...GGGG...",
+        "..GLLLLG..",
+        ".GGGGGGGG.",
+        "..GGGGGG..",
+        ".GLLLLLLG.",
+        "GGGGGGGGGG",
+        "GDDDDDDDDG",
+        "....TT....",
+        "....TT...."
+      ];
+      const offsetX = x - Math.floor((10 * px) / 2);
+      const offsetY = baseY - 10 * px;
+      for (let r = 0; r < treeMap.length; r++) {
+        for (let c = 0; c < treeMap[r].length; c++) {
+          const ch = treeMap[r][c];
+          if (ch === ".") continue;
+          if (ch === "G") ctx.fillStyle = "#2f854d";
+          if (ch === "L") ctx.fillStyle = "#68d36c";
+          if (ch === "D") ctx.fillStyle = "#1f5e39";
+          if (ch === "T") ctx.fillStyle = "#6b3e26";
+          ctx.fillRect(offsetX + c * px, offsetY + r * px, px, px);
+        }
+      }
+    }
+
+    function drawFireflies(time) {
+      const w = canvas.width;
+      const h = canvas.height;
+      state.fireflies.forEach(f => {
+        f.x += f.vx + Math.sin(time * 0.002 + f.phase) * 0.25;
+        f.y += f.vy;
+        if (f.y < h * 0.35) {
+          f.y = h - 10;
+          f.x = Math.random() * w;
+        }
+        if (f.x < 0) f.x = w;
+        if (f.x > w) f.x = 0;
+
+        const glow = (Math.sin(time * 0.006 + f.phase) + 1) * 0.5;
+        ctx.fillStyle = glow > 0.5 ? "#fef08a" : "#fde047";
+        ctx.fillRect(Math.floor(f.x), Math.floor(f.y), f.size, f.size);
+      });
+    }
+
+    // ==========================================
+    // 4. PIXEL PIGGY RENDERER (SEATED IN MEADOW)
+    // ==========================================
+    function drawPixelPiggy(cx, cy, size, time) {
+      ctx.save();
+
+      // Ground pixel shadow underneath seated Piggy
+      const shadowW = Math.floor(size * 0.78);
+      const shadowH = Math.max(10, Math.floor(size * 0.14));
+      ctx.fillStyle = "rgba(18, 46, 30, 0.45)";
+      ctx.fillRect(
+        Math.floor(cx - shadowW / 2),
+        Math.floor(cy + size * 0.44 - shadowH / 2),
+        shadowW,
+        shadowH
+      );
+
+      // Cute idle bounce + squish physics when punched
+      const idleBounce = Math.round(Math.sin(time * 0.005) * 4);
+      const scaleX = 1 + state.squish * 0.26;
+      const scaleY = 1 - state.squish * 0.24;
+
+      ctx.translate(Math.floor(cx), Math.floor(cy + idleBounce));
+      ctx.scale(scaleX, scaleY);
+
+      const sprite = state.shockTimer > 0 ? PIGGY_SPRITE_HIT : PIGGY_SPRITE_NORMAL;
+      const gridDim = 24;
+      const pxSize = Math.max(3, Math.floor(size / gridDim));
+      const totalDrawSize = pxSize * gridDim;
+      const startX = -Math.floor(totalDrawSize / 2);
+      const startY = -Math.floor(totalDrawSize / 2);
+
+      // Draw each pixel block cleanly
+      for (let row = 0; row < gridDim; row++) {
+        for (let col = 0; col < gridDim; col++) {
+          const code = sprite[row][col];
+          if (code === ".") continue;
+
+          // Brief white hit-flash on first few frames of shockTimer
+          if (state.shockTimer > 16 && code !== "O") {
+            ctx.fillStyle = "#ffffff";
+          } else {
+            ctx.fillStyle = PALETTE[code];
+          }
+
+          ctx.fillRect(
+            startX + col * pxSize,
+            startY + row * pxSize,
+            pxSize,
+            pxSize
+          );
+        }
+      }
+
+      // Cute pixel blink overlay on eyes when blinking & not shocked
+      if (state.isBlinking && state.shockTimer === 0) {
+        ctx.fillStyle = PALETTE.L;
+        // Cover eyes rows 8-9 around cols 7-8 and 15-16
+        ctx.fillRect(startX + 7 * pxSize, startY + 8 * pxSize, pxSize * 2, pxSize * 2);
+        ctx.fillRect(startX + 15 * pxSize, startY + 8 * pxSize, pxSize * 2, pxSize * 2);
+        // Closed eyelid pixel line
+        ctx.fillStyle = PALETTE.O;
+        ctx.fillRect(startX + 7 * pxSize, startY + 9 * pxSize, pxSize * 2, pxSize);
+        ctx.fillRect(startX + 15 * pxSize, startY + 9 * pxSize, pxSize * 2, pxSize);
+      }
+
+      // Nervous pixel sweat drop when Piggy is below 50% HP
+      if (state.hitsRemaining / state.maxHits <= 0.5 && state.shockTimer === 0) {
+        const drip = Math.round(Math.sin(time * 0.01) * pxSize);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(startX + 20 * pxSize, startY + 6 * pxSize + drip, pxSize, pxSize * 2);
+        ctx.fillStyle = "#e0f2fe";
+        ctx.fillRect(startX + 20 * pxSize, startY + 6 * pxSize + drip, Math.max(2, pxSize / 2), pxSize);
+      }
+
+      // Pixel HP / Punches Left Counter Tag floating below Piggy's hooves
+      const badgeY = startY + totalDrawSize + 18;
+      ctx.font = `700 ${Math.max(12, Math.round(size * 0.085))}px 'Press Start 2P', monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const hpLabel = `${state.hitsRemaining} HP`;
+      ctx.fillStyle = "#1b1230";
+      ctx.fillText(hpLabel, 3, badgeY + 3);
+      ctx.fillStyle = "#fff8eb";
+      ctx.fillText(hpLabel, 0, badgeY);
+
+      ctx.restore();
+    }
+
+    // ==========================================
+    // 5. 8-BIT CHIPTUNE WEB AUDIO SYNTHESIZER
+    // ==========================================
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function play8BitOinkAndPunch(progressRatio) {
+      if (!state.soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+
+      // 1. 8-Bit Square Punch Thud
+      const thudOsc = audioCtx.createOscillator();
+      const thudGain = audioCtx.createGain();
+      thudOsc.type = "square";
+      thudOsc.frequency.setValueAtTime(160, now);
+      thudOsc.frequency.exponentialRampToValueAtTime(48, now + 0.12);
+      thudGain.gain.setValueAtTime(0.28, now);
+      thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      thudOsc.connect(thudGain);
+      thudGain.connect(audioCtx.destination);
+      thudOsc.start(now);
+      thudOsc.stop(now + 0.13);
+
+      // 2. Retro Chiptune Squeaky Oink (rises in pitch as Piggy shrinks)
+      const pitchBoost = 1 + progressRatio * 1.2;
+      const oinkOsc = audioCtx.createOscillator();
+      const oinkGain = audioCtx.createGain();
+      oinkOsc.type = "sawtooth";
+      oinkOsc.frequency.setValueAtTime(220 * pitchBoost, now + 0.03);
+      oinkOsc.frequency.setValueAtTime(310 * pitchBoost, now + 0.08);
+      oinkOsc.frequency.setValueAtTime(260 * pitchBoost, now + 0.14);
+      oinkOsc.frequency.setValueAtTime(185 * pitchBoost, now + 0.19);
+
+      oinkGain.gain.setValueAtTime(0.22, now + 0.03);
+      oinkGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      oinkOsc.connect(oinkGain);
+      oinkGain.connect(audioCtx.destination);
+      oinkOsc.start(now + 0.03);
+      oinkOsc.stop(now + 0.25);
+    }
+
+    function play8BitVictoryFanfare() {
+      if (!state.soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+      const times = [0, 0.08, 0.16, 0.24, 0.36, 0.45];
+
+      notes.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "square";
+        const start = now + times[i];
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.22, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + 0.23);
+      });
+    }
+
+    // ==========================================
+    // 6. GAMEPLAY & DIFFICULTY LOGIC
+    // ==========================================
+    function setLevel(levelKey, notify = false) {
+      if (!LEVELS[levelKey]) return;
+      state.level = levelKey;
+      const cfg = LEVELS[levelKey];
+      state.maxHits = cfg.hits;
+      state.hitsRemaining = cfg.hits;
+      state.popped = false;
+      state.particles = [];
+      state.floatingTexts = [];
+      state.squish = 0;
+      state.shockTimer = 0;
+
+      document.getElementById("challengeOverlay").classList.add("hidden");
+      recalculatePiggyDimensions(true);
+      updateHUD();
+
+      if (notify) {
+        showToast(`LEVEL: ${cfg.name} (${cfg.hits} PUNCHES)`);
+      }
+    }
+
+    function recalculatePiggyDimensions(resetSize = true) {
+      const minDim = Math.min(canvas.width, canvas.height);
+      const cfg = LEVELS[state.level];
+      state.baseSize = Math.max(150, Math.floor(minDim * cfg.scaleFactor));
+      const minFinalSize = Math.max(72, Math.floor(minDim * 0.12));
+
+      if (resetSize) {
+        state.targetSize = state.baseSize;
+        state.currentSize = state.baseSize;
+      } else {
+        const ratio = state.hitsRemaining / state.maxHits;
+        state.targetSize = minFinalSize + (state.baseSize - minFinalSize) * ratio;
+      }
+    }
+
+    function updateHUD() {
+      const cfg = LEVELS[state.level];
+      const badge = document.getElementById("levelBadge");
+      badge.className = `font-pixel text-[9px] sm:text-[11px] px-2.5 py-1 border-2 ${cfg.badgeClass}`;
+      badge.textContent = `${cfg.name} • ${state.hitsRemaining} ${state.hitsRemaining === 1 ? "HIT" : "HITS"}`;
+
+      document.querySelectorAll(".level-btn").forEach(btn => {
+        if (btn.dataset.level === state.level) {
+          btn.classList.add("pixel-btn-active");
+        } else {
+          btn.classList.remove("pixel-btn-active");
+        }
+      });
+    }
+
+    function triggerPunch() {
+      if (state.popped || state.hitCooldown > 0) return;
+
+      state.hitCooldown = 14;
+      state.hitsRemaining = Math.max(0, state.hitsRemaining - 1);
+      state.squish = 1.0;
+      state.shockTimer = 20;
+
+      const progressRatio = 1 - state.hitsRemaining / state.maxHits;
+      play8BitOinkAndPunch(progressRatio);
+
+      // Stepped pixel screen shake
+      document.body.classList.remove("shake");
+      void document.body.offsetWidth;
+      document.body.classList.add("shake");
+
+      // Center meadow position where Piggy sits
+      const pigX = canvas.width / 2;
+      const pigY = canvas.height * 0.60;
+
+      // Floating 8-bit comic text
+      const angle = (Math.random() - 0.5) * 1.3;
+      const dist = state.currentSize * 0.45;
+      state.floatingTexts.push({
+        text: state.hitsRemaining === 0 ? "POP!!" : ["POW!", "OINK!", "BONK!", "SMASH!", "BOOP!"][Math.floor(Math.random() * 5)],
+        x: pigX + Math.sin(angle) * dist,
+        y: pigY - Math.cos(angle) * dist,
+        vy: -2.2,
+        alpha: 1.0
+      });
+
+      // Square pixel impact sparks & meadow grass blades
+      const hitColors = ["#fde047", "#ff9ebb", "#ffffff", "#8ce874"];
+      for (let i = 0; i < 14; i++) {
+        const a = (Math.PI * 2 * i) / 14 + Math.random() * 0.3;
+        const speed = 4 + Math.random() * 6;
+        state.particles.push({
+          x: pigX,
+          y: pigY,
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed - 2,
+          size: 8 + Math.floor(Math.random() * 6),
+          color: hitColors[Math.floor(Math.random() * hitColors.length)],
+          alpha: 1,
+          gravity: 0.25
+        });
+      }
+
+      if (state.hitsRemaining <= 0) {
+        popPiggy(pigX, pigY);
+      } else {
+        recalculatePiggyDimensions(false);
+        updateHUD();
+      }
+    }
+
+    function popPiggy(pigX, pigY) {
+      state.popped = true;
+      state.hitsRemaining = 0;
+      updateHUD();
+      play8BitVictoryFanfare();
+
+      pickRandomChallenge();
+
+      // Giant pixel square confetti burst
+      const colors = ["#ff7eb3", "#fde047", "#38bdf8", "#4ade80", "#c084fc", "#ffffff"];
+      for (let i = 0; i < 120; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 4 + Math.random() * 15;
+        state.particles.push({
+          x: pigX,
+          y: pigY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 5,
+          size: 8 + Math.floor(Math.random() * 10),
+          color: colors[Math.floor(Math.random() * colors.length)],
+          alpha: 1,
+          gravity: 0.3
+        });
+      }
+
+      const overlay = document.getElementById("challengeOverlay");
+      const card = document.getElementById("challengeCard");
+      overlay.classList.remove("hidden");
+      card.classList.remove("pop-in");
+      void card.offsetWidth;
+      card.classList.add("pop-in");
+    }
+
+    function pickRandomChallenge() {
+      const list = state.challenges.length > 0 ? state.challenges : DEFAULT_CHALLENGES;
+      let next = list[Math.floor(Math.random() * list.length)];
+      if (list.length > 1 && next === state.currentChallenge) {
+        next = list[(list.indexOf(next) + 1) % list.length];
+      }
+      state.currentChallenge = next;
+      document.getElementById("challengeText").textContent = next;
+    }
+
+    // ==========================================
+    // 7. WEBCAM KINECT-STYLE VISION ENGINE
+    // ==========================================
+    async function enableWebcam() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: "user" },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        state.camActive = true;
+        document.getElementById("camPlaceholder").classList.add("hidden");
+        document.getElementById("camStatusDot").className = "w-3 h-3 bg-emerald-400 border border-white inline-block animate-pulse";
+        document.getElementById("camBtnText").textContent = "CAM ACTIVE";
+        showToast("WEBCAM ACTIVE! PUNCH IN FRONT OF PIGGY!");
+      } catch (err) {
+        console.error("Webcam unavailable:", err);
+        showToast("NO CAM DETECTED — CLICK PIGGY OR PRESS SPACE!");
+      }
+    }
+
+    function processWebcamFrame() {
+      if (!state.camActive || video.readyState < 2) return;
+
+      const W = 160;
+      const H = 120;
+
+      vCtx.save();
+      vCtx.scale(-1, 1);
+      vCtx.drawImage(video, -W, 0, W, H);
+      vCtx.restore();
+
+      const frame = vCtx.getImageData(0, 0, W, H);
+      const data = frame.data;
+
+      let minGX = W, maxGX = 0, minGY = H, maxGY = 0;
+      let greenCount = 0;
+      let motionPixels = 0;
+      const diffThreshold = Math.max(22, 95 - state.sensitivity);
+
+      let zoneMinX = 44, zoneMaxX = 116, zoneMinY = 28, zoneMaxY = 98;
+      if (state.detectedBounds) {
+        const b = state.detectedBounds;
+        const bw = b.maxX - b.minX;
+        const bh = b.maxY - b.minY;
+        zoneMinX = Math.max(0, Math.floor(b.minX + bw * 0.25));
+        zoneMaxX = Math.min(W, Math.ceil(b.maxX - bw * 0.25));
+        zoneMinY = Math.max(0, Math.floor(b.minY + bh * 0.22));
+        zoneMaxY = Math.min(H, Math.ceil(b.maxY - bh * 0.20));
+      }
+
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+
+          // 1. Neon green corner squares detection
+          if (g > 135 && g > r * 1.45 && g > b * 1.45) {
+            greenCount++;
+            if (x < minGX) minGX = x;
+            if (x > maxGX) maxGX = x;
+            if (y < minGY) minGY = y;
+            if (y > maxGY) maxGY = y;
+          }
+
+          // 2. Frame differencing for punch detection
+          const gray = (r * 0.3 + g * 0.59 + b * 0.11) | 0;
+          const idx = y * W + x;
+          const diff = Math.abs(gray - prevGrayFrame[idx]);
+          prevGrayFrame[idx] = gray;
+
+          if (x >= zoneMinX && x <= zoneMaxX && y >= zoneMinY && y <= zoneMaxY) {
+            if (diff > diffThreshold) {
+              motionPixels++;
+              data[i] = 255;
+              data[i + 1] = 92;
+              data[i + 2] = 138;
+            }
+          }
+        }
+      }
+
+      vCtx.putImageData(frame, 0, 0);
+
+      if (greenCount > 18 && maxGX > minGX + 25 && maxGY > minGY + 20) {
+        state.detectedBounds = { minX: minGX, minY: minGY, maxX: maxGX, maxY: maxGY };
+        const boxArea = (maxGX - minGX) * (maxGY - minGY);
+        state.detectedCoverage = Math.round((boxArea / (W * H)) * 100);
+
+        vCtx.strokeStyle = "#00ff00";
+        vCtx.lineWidth = 2;
+        vCtx.strokeRect(minGX, minGY, maxGX - minGX, maxGY - minGY);
+
+        if (state.autoScale) {
+          document.getElementById("scaleReadout").textContent = `[WALL: ${state.detectedCoverage}%]`;
+          applyCoverageToLevel(state.detectedCoverage);
+        }
+      }
+
+      vCtx.strokeStyle = "#ff5c8a";
+      vCtx.lineWidth = 2;
+      vCtx.strokeRect(zoneMinX, zoneMinY, zoneMaxX - zoneMinX, zoneMaxY - zoneMinY);
+
+      const zoneArea = Math.max(1, (zoneMaxX - zoneMinX) * (zoneMaxY - zoneMinY));
+      const motionRatio = motionPixels / zoneArea;
+      const triggerRatio = Math.max(0.06, 0.34 - (state.sensitivity / 100) * 0.25);
+
+      if (motionRatio > triggerRatio && !state.popped) {
+        triggerPunch();
+      }
+    }
+
+    function applyCoverageToLevel(coveragePct) {
+      let targetLevel = "MEDIUM";
+      if (coveragePct < 28) targetLevel = "EASY";
+      else if (coveragePct > 55) targetLevel = "HARD";
+
+      if (targetLevel !== state.level && state.hitsRemaining === state.maxHits && !state.popped) {
+        setLevel(targetLevel, false);
+      }
+    }
+
+    // ==========================================
+    // 8. MAIN PIXEL GAME LOOP
+    // ==========================================
+    function gameLoop(now) {
+      if (state.hitCooldown > 0) state.hitCooldown--;
+      if (state.shockTimer > 0) state.shockTimer--;
+      state.squish += (0 - state.squish) * 0.2;
+      state.currentSize += (state.targetSize - state.currentSize) * 0.24;
+
+      state.blinkTimer--;
+      if (state.blinkTimer <= 0) {
+        state.isBlinking = !state.isBlinking;
+        state.blinkTimer = state.isBlinking ? 8 : 130 + Math.floor(Math.random() * 140);
+      }
+
+      processWebcamFrame();
+
+      // Draw Dreamy Pixel Meadow
+      drawDreamyMeadow(now);
+
+      // Draw Seated Cute Pixel Piggy in center of grassy meadow
+      if (!state.popped) {
+        drawPixelPiggy(canvas.width / 2, canvas.height * 0.60, state.currentSize, now);
+      }
+
+      // Draw Glowing Pixel Fireflies
+      drawFireflies(now);
+
+      // Draw Square Pixel Particles (Impact sparks & Confetti)
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += p.gravity;
+        p.alpha -= 0.016;
+        if (p.alpha <= 0) {
+          state.particles.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.floor(p.x - p.size / 2), Math.floor(p.y - p.size / 2), p.size, p.size);
+        ctx.restore();
+      }
+
+      // Draw Floating 8-Bit Impact Words ("POW!", "OINK!")
+      for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatingTexts[i];
+        ft.y += ft.vy;
+        ft.alpha -= 0.025;
+        if (ft.alpha <= 0) {
+          state.floatingTexts.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = ft.alpha;
+        ctx.font = "700 22px 'Press Start 2P', monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#3a1738";
+        ctx.fillText(ft.text, Math.floor(ft.x) + 3, Math.floor(ft.y) + 3);
+        ctx.fillStyle = "#fde047";
+        ctx.fillText(ft.text, Math.floor(ft.x), Math.floor(ft.y));
+        ctx.restore();
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // ==========================================
+    // 9. CHALLENGE STORAGE & MODAL CONTROLS
+    // ==========================================
+    function loadChallenges() {
+      try {
+        const saved = localStorage.getItem("shrink_piggy_challenges_v1");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) { /* ignore */ }
+      return [...DEFAULT_CHALLENGES];
+    }
+
+    function saveChallenges() {
+      try {
+        localStorage.setItem("shrink_piggy_challenges_v1", JSON.stringify(state.challenges));
+      } catch (e) { /* ignore */ }
+    }
+
+    function renderChallengeList() {
+      const ul = document.getElementById("challengeList");
+      ul.innerHTML = "";
+      state.challenges.forEach((item, index) => {
+        const li = document.createElement("li");
+        li.className = "flex items-center justify-between gap-2 bg-slate-900 border-2 border-amber-100/30 px-3 py-1.5 text-lg";
+        li.innerHTML = `
+          <span class="text-amber-50 break-words flex-1">${escapeHTML(item)}</span>
+          <button data-idx="${index}" class="del-challenge-btn text-rose-400 hover:text-rose-300 font-bold px-2 bg-slate-950 border border-rose-400/50" title="Remove">
+            ✕
+          </button>
+        `;
+        ul.appendChild(li);
+      });
+
+      document.querySelectorAll(".del-challenge-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.idx);
+          if (state.challenges.length <= 1) {
+            showToast("KEEP AT LEAST 1 CHALLENGE!");
+            return;
+          }
+          state.challenges.splice(idx, 1);
+          saveChallenges();
+          renderChallengeList();
+        });
+      });
+    }
+
+    function escapeHTML(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const banner = document.getElementById("toastBanner");
+      document.getElementById("toastText").textContent = msg;
+      banner.classList.remove("opacity-0");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.add("opacity-0");
+      }, 2400);
+    }
+
+    // ==========================================
+    // 10. UI EVENT LISTENERS & INIT
+    // ==========================================
+    canvas.addEventListener("pointerdown", () => {
+      initAudio();
+      if (!state.popped) {
+        triggerPunch();
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement.tagName === "INPUT") return;
+      if (e.key === "1") { state.autoScale = false; updateAutoScaleBtn(); setLevel("EASY", true); }
+      if (e.key === "2") { state.autoScale = false; updateAutoScaleBtn(); setLevel("MEDIUM", true); }
+      if (e.key === "3") { state.autoScale = false; updateAutoScaleBtn(); setLevel("HARD", true); }
+      if (e.key === "r" || e.key === "R") setLevel(state.level, true);
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (state.popped) setLevel(state.level, false);
+        else triggerPunch();
+      }
+    });
+
+    document.querySelectorAll(".level-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.autoScale = false;
+        updateAutoScaleBtn();
+        setLevel(btn.dataset.level, true);
+      });
+    });
+
+    document.getElementById("btnReset").addEventListener("click", () => setLevel(state.level, true));
+    document.getElementById("btnStartCam").addEventListener("click", enableWebcam);
+
+    function updateAutoScaleBtn() {
+      const btn = document.getElementById("btnAutoScale");
+      const readout = document.getElementById("scaleReadout");
+      if (state.autoScale) {
+        btn.textContent = "ON";
+        btn.className = "px-2 py-0.5 font-pixel text-[9px] bg-emerald-400 text-slate-950 border border-white";
+        readout.textContent = "[AUTO SCALE]";
+      } else {
+        btn.textContent = "OFF";
+        btn.className = "px-2 py-0.5 font-pixel text-[9px] bg-slate-700 text-slate-300 border border-white";
+        readout.textContent = "[MANUAL]";
+      }
+    }
+
+    document.getElementById("btnAutoScale").addEventListener("click", () => {
+      if (!state.camActive) {
+        showToast("ENABLE WEBCAM FIRST!");
+        return;
+      }
+      state.autoScale = !state.autoScale;
+      updateAutoScaleBtn();
+      showToast(state.autoScale ? "AUTO DISTANCE ON!" : "MANUAL DISTANCE MODE");
+    });
+
+    document.getElementById("btnCalibrateNow").addEventListener("click", () => {
+      if (!state.camActive) {
+        showToast("ENABLE WEBCAM FIRST!");
+        return;
+      }
+      if (state.detectedCoverage > 0) {
+        applyCoverageToLevel(state.detectedCoverage);
+        showToast(`LOCKED WALL (${state.detectedCoverage}%) → ${state.level}!`);
+      } else {
+        showToast("SHOW 4 GREEN CORNERS TO WEBCAM!");
+      }
+    });
+
+    document.getElementById("sensSlider").addEventListener("input", (e) => {
+      state.sensitivity = Number(e.target.value);
+      document.getElementById("sensVal").textContent = `${state.sensitivity}%`;
+    });
+
+    document.getElementById("btnTogglePiP").addEventListener("click", () => {
+      document.getElementById("camPanel").classList.add("hidden");
+      document.getElementById("btnShowPiP").classList.remove("hidden");
+    });
+    document.getElementById("btnShowPiP").addEventListener("click", () => {
+      document.getElementById("camPanel").classList.remove("hidden");
+      document.getElementById("btnShowPiP").classList.add("hidden");
+    });
+
+    document.getElementById("btnToggleMarkers").addEventListener("click", () => {
+      state.markersVisible = !state.markersVisible;
+      document.querySelectorAll(".corner-marker").forEach(m => {
+        m.style.opacity = state.markersVisible ? "1" : "0";
+      });
+    });
+
+    document.getElementById("btnSound").addEventListener("click", (e) => {
+      state.soundEnabled = !state.soundEnabled;
+      e.currentTarget.textContent = state.soundEnabled ? "🔊" : "🔇";
+    });
+
+    document.getElementById("btnFullscreen").addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    document.getElementById("btnNextRound").addEventListener("click", () => setLevel(state.level, false));
+    document.getElementById("btnRerollChallenge").addEventListener("click", pickRandomChallenge);
+
+    const modal = document.getElementById("challengesModal");
+    document.getElementById("btnChallenges").addEventListener("click", () => {
+      renderChallengeList();
+      modal.classList.remove("hidden");
+    });
+    document.getElementById("btnCloseModal").addEventListener("click", () => modal.classList.add("hidden"));
+    document.getElementById("btnDoneModal").addEventListener("click", () => modal.classList.add("hidden"));
+
+    function addNewChallenge() {
+      const input = document.getElementById("newChallengeInput");
+      const val = input.value.trim();
+      if (!val) return;
+      state.challenges.unshift(val);
+      saveChallenges();
+      input.value = "";
+      renderChallengeList();
+      showToast("CHALLENGE ADDED!");
+    }
+
+    document.getElementById("btnAddChallenge").addEventListener("click", addNewChallenge);
+    document.getElementById("newChallengeInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") addNewChallenge();
+    });
+
+    document.getElementById("btnRestoreDefaults").addEventListener("click", () => {
+      state.challenges = [...DEFAULT_CHALLENGES];
+      saveChallenges();
+      renderChallengeList();
+      showToast("DEFAULTS RESTORED!");
+    });
+
+    window.onload = function () {
+      resizeCanvas();
+      setLevel("MEDIUM", false);
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
